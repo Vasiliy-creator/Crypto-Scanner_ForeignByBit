@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Ежедневный скан: ищет текущие консолидации во всей вселенной Bybit.
 # Каждая монета печатается ОДИН раз - с самой длинной текущей консолидацией.
-import csv, os, logging, datetime as dt
+import csv, os, logging, json, datetime as dt
 import config as C
 import market_data as md
 
@@ -9,7 +9,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 log = logging.getLogger("scanner")
 
 def main():
-    now = dt.datetime.now()
+    now = dt.datetime.now(dt.timezone.utc)
     log.info("Сканер запущен: %s", now.strftime("%Y-%m-%d %H:%M"))
     ex = md.get_exchange()
     universe = md.fetch_universe(ex, C.QUOTE, C.MIN_QUOTE_VOLUME_USD, C.STABLECOINS)
@@ -66,6 +66,17 @@ def main():
         msg = "Кандидаты {}:\n".format(now.strftime("%d.%m")) + \
               "\n".join(f"{r['symbol']}: {r['cons_days']} дн., до пробоя {r['dist_pct']}%" for r in candidates)
         md.send_telegram(C.TELEGRAM_TOKEN, C.TELEGRAM_CHAT_ID, msg)
+
+    # События дня для конвейера: journal.py прочитает и запишет строку дня
+    events = {
+        "date": today,
+        "universe": len(universe),
+        "candidates": [r["symbol"] for r in candidates],
+        "verdicts": [],
+        "fills": [],
+    }
+    with open(os.path.join(C.DATA_DIR, "last_run.json"), "w", encoding="utf-8") as f:
+        json.dump(events, f, ensure_ascii=False)
 
 if __name__ == "__main__":
     main()
